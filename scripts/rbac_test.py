@@ -1,8 +1,13 @@
 """Ad-hoc RBAC verification for Option A. Run with PYTHONPATH=/home/ubuntu/ehealth."""
-import json, time, urllib.request, urllib.error
+import json, os, secrets, time, urllib.request, urllib.error
 import pyotp
 
 BASE = "http://127.0.0.1:8000"
+
+# Throwaway accounts get a fresh random password each run (nothing guessable left behind).
+TEST_PASSWORD = secrets.token_urlsafe(16)
+# Admin checks run only when the real admin password is supplied via the environment.
+ADMIN_PASSWORD = os.getenv("EHEALTH_ADMIN_PASSWORD")
 
 
 def call(path, method="GET", token=None, body=None):
@@ -26,10 +31,10 @@ def call(path, method="GET", token=None, body=None):
 def onboard(username, role):
     """register -> login -> verify-otp; returns access_token."""
     s, reg = call("/api/auth/register", "POST",
-                  body={"username": username, "full_name": f"{role} user", "password": "Passw0rd!", "role": role})
+                  body={"username": username, "full_name": f"{role} user", "password": TEST_PASSWORD, "role": role})
     assert s == 200, (s, reg)
     secret = reg["otp_secret"]
-    s, lg = call("/api/auth/login", "POST", body={"username": username, "password": "Passw0rd!"})
+    s, lg = call("/api/auth/login", "POST", body={"username": username, "password": TEST_PASSWORD})
     assert s == 200, (s, lg)
     otp = pyotp.TOTP(secret).now()
     s, vr = call("/api/auth/verify-otp", "POST", body={"temp_token": lg["temp_token"], "otp_code": otp})
@@ -106,8 +111,11 @@ except Exception as e:
     admin_secret = None
     print("admin lookup failed:", e)
 
-if admin_secret:
-    s, lg = call("/api/auth/login", "POST", body={"username": "admin", "password": "Admin123!"})
+if admin_secret and not ADMIN_PASSWORD:
+    print("Skipping admin checks: set EHEALTH_ADMIN_PASSWORD to run them.")
+
+if admin_secret and ADMIN_PASSWORD:
+    s, lg = call("/api/auth/login", "POST", body={"username": "admin", "password": ADMIN_PASSWORD})
     if s == 200:
         otp = pyotp.TOTP(admin_secret).now()
         s, vr = call("/api/auth/verify-otp", "POST", body={"temp_token": lg["temp_token"], "otp_code": otp})

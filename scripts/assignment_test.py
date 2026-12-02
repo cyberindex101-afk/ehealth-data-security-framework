@@ -9,10 +9,17 @@ Covers (per the task requirements):
   5. Admin is STILL BLOCKED from create_ehr and vitals upload (clinical entry).
   6. Doctor/nurse remain strict assigned-only (an unassigned doctor cannot save).
 """
-import json, time, urllib.request, urllib.error
+import json, os, secrets, sys, time, urllib.request, urllib.error
 import pyotp
 
 BASE = "http://127.0.0.1:8000"
+
+# Throwaway accounts get a fresh random password each run (nothing guessable left behind).
+TEST_PASSWORD = secrets.token_urlsafe(16)
+# This suite needs the admin account; its password is never stored in the repo.
+ADMIN_PASSWORD = os.getenv("EHEALTH_ADMIN_PASSWORD")
+if not ADMIN_PASSWORD:
+    sys.exit("Set EHEALTH_ADMIN_PASSWORD to the admin account's password before running this test.")
 
 
 def call(path, method="GET", token=None, body=None):
@@ -35,9 +42,9 @@ def call(path, method="GET", token=None, body=None):
 
 def onboard(username, role):
     s, reg = call("/api/auth/register", "POST",
-                  body={"username": username, "full_name": f"{role} user", "password": "Passw0rd!", "role": role})
+                  body={"username": username, "full_name": f"{role} user", "password": TEST_PASSWORD, "role": role})
     assert s == 200, (s, reg)
-    s, lg = call("/api/auth/login", "POST", body={"username": username, "password": "Passw0rd!"})
+    s, lg = call("/api/auth/login", "POST", body={"username": username, "password": TEST_PASSWORD})
     assert s == 200, (s, lg)
     otp = pyotp.TOTP(reg["otp_secret"]).now()
     s, vr = call("/api/auth/verify-otp", "POST", body={"temp_token": lg["temp_token"], "otp_code": otp})
@@ -88,7 +95,7 @@ db = SessionLocal()
 admin = db.query(User).filter(User.username == "admin").first()
 admin_secret = admin.otp_secret
 db.close()
-s, lg = call("/api/auth/login", "POST", body={"username": "admin", "password": "Admin123!"})
+s, lg = call("/api/auth/login", "POST", body={"username": "admin", "password": ADMIN_PASSWORD})
 otp = pyotp.TOTP(admin_secret).now()
 s, vr = call("/api/auth/verify-otp", "POST", body={"temp_token": lg["temp_token"], "otp_code": otp})
 adm_tok = vr["access_token"]

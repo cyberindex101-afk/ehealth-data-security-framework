@@ -106,6 +106,14 @@ Identity suite — verifies auto-MRN issuance, patient self-profile access, and 
 Assignment suite — verifies doctor self-claim, rejection of cross-doctor claims, admin reassignment with role validation, and admin read-only oversight.
 All suites pass, and the deployed application is health-checked and verified end-to-end (registration, login with MFA, role dashboards, encrypted analytics, assignment flow).
 
+Secrets & configuration
+No passwords or signing keys are stored in this repository. Configure them through environment variables:
+
+EHEALTH_JWT_SECRET — required in production. A long random value used to sign session tokens (generate with: python -c "import secrets; print(secrets.token_urlsafe(48))"). If unset, the app uses a random temporary secret and all sessions end on restart.
+EHEALTH_DATABASE_URL — database connection string.
+EHEALTH_ADMIN_PASSWORD — optional, read by scripts/init_db.py when creating the first admin account (minimum 12 characters). If unset, a strong random password is generated and printed once; save it immediately.
+The test suites create throwaway accounts with random passwords. The admin checks in the RBAC and assignment suites need EHEALTH_ADMIN_PASSWORD set to the admin account's password.
+
 10. What this project demonstrates (skills summary)
 Applied privacy-preserving cryptography (homomorphic encryption, bootstrapping, encrypted signal analysis) in a real application context.
 Secure backend engineering with FastAPI and PostgreSQL: authentication, MFA, RBAC, auditing.

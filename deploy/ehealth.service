@@ -13,8 +13,11 @@ RequiresMountsFor=/home/ubuntu
 Type=simple
 User=ubuntu
 WorkingDirectory=/home/ubuntu/ehealth
+# Secrets live ONLY in this env file on the server (never in the repo). It must define:
+#   EHEALTH_DATABASE_URL=...
+#   EHEALTH_JWT_SECRET=<long random value, e.g. from: python3 -c "import secrets;print(secrets.token_urlsafe(48))">
+# Keep it private: chmod 600 /home/ubuntu/.config/ehealth.env
 EnvironmentFile=/home/ubuntu/.config/ehealth.env
-Environment=EHEALTH_JWT_SECRET=change-this-secret-in-production
 ExecStart=/home/ubuntu/ehealth/venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
 Restart=on-failure
 RestartSec=3

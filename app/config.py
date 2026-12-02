@@ -10,6 +10,28 @@ Why this file exists:
 
 from pydantic import BaseModel
 import os
+import secrets
+import warnings
+
+
+def _jwt_secret() -> str:
+    """
+    Read the JWT signing secret from the environment.
+
+    There is deliberately NO fixed fallback value: a default committed to a public
+    repository would let anyone forge tokens. If the variable is missing we generate a
+    random per-process secret (so the app still starts for local development) and warn.
+    Consequence: tokens stop working after every restart until EHEALTH_JWT_SECRET is set.
+    """
+    value = os.getenv("EHEALTH_JWT_SECRET")
+    if value:
+        return value
+    warnings.warn(
+        "EHEALTH_JWT_SECRET is not set; using a random temporary secret. "
+        "Set it in production so sessions survive restarts.",
+        RuntimeWarning,
+    )
+    return secrets.token_urlsafe(48)
 
 
 class Settings(BaseModel):
@@ -24,7 +46,7 @@ class Settings(BaseModel):
 
     # The JWT secret signs access tokens and temporary MFA tokens.
     # In production this must be rotated and sourced from a secret manager.
-    jwt_secret: str = os.getenv("EHEALTH_JWT_SECRET", "dev-only-change-me-immediately")
+    jwt_secret: str = _jwt_secret()
 
     # JWT algorithm used for signing and verification.
     jwt_algorithm: str = "HS256"

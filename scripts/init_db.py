@@ -3,7 +3,13 @@ Database initialization script.
 
 Purpose:
 - Ensure all tables exist.
-- Create default admin account for initial access if missing.
+- Create the initial admin account if missing.
+
+Admin password:
+- No password is hardcoded in this repository.
+- If EHEALTH_ADMIN_PASSWORD is set, it is used (minimum 12 characters).
+- Otherwise a strong random password is generated and printed ONCE. Store it in a
+  password manager immediately; it cannot be recovered later (only the hash is stored).
 
 Usage:
     set -a; . /home/ubuntu/.config/ehealth.env; set +a
@@ -12,7 +18,10 @@ Usage:
 """
 
 import os
+import secrets
 import sys
+
+MIN_ADMIN_PASSWORD_LENGTH = 12
 
 # Ensure the project root is on sys.path so this script works when called directly
 # from any working directory.
@@ -25,6 +34,18 @@ from sqlalchemy import text
 from app.database import Base, engine, SessionLocal
 from app.models import User
 from app.security import hash_password, generate_otp_secret
+
+
+def resolve_admin_password() -> tuple[str, bool]:
+    """Return (password, was_generated). Never falls back to a fixed default."""
+    supplied = os.getenv("EHEALTH_ADMIN_PASSWORD")
+    if supplied:
+        if len(supplied) < MIN_ADMIN_PASSWORD_LENGTH:
+            sys.exit(
+                f"EHEALTH_ADMIN_PASSWORD must be at least {MIN_ADMIN_PASSWORD_LENGTH} characters."
+            )
+        return supplied, False
+    return secrets.token_urlsafe(18), True
 
 
 def main() -> None:
@@ -55,20 +76,24 @@ def main() -> None:
     try:
         admin = db.query(User).filter(User.username == "admin").first()
         if not admin:
+            password, generated = resolve_admin_password()
             admin = User(
                 username="admin",
                 full_name="Default Administrator",
                 role="admin",
-                password_hash=hash_password("Admin123!"),
+                password_hash=hash_password(password),
                 otp_secret=generate_otp_secret(),
                 is_active=True,
             )
             db.add(admin)
             db.commit()
             db.refresh(admin)
-            print("Created default admin user:")
+            print("Created admin user:")
             print("  username: admin")
-            print("  password: Admin123!")
+            if generated:
+                print("  password (generated, shown ONCE - save it now):", password)
+            else:
+                print("  password: taken from EHEALTH_ADMIN_PASSWORD (not printed)")
             print("  OTP secret (load into authenticator):", admin.otp_secret)
         else:
             print("Admin user already exists; no changes made.")

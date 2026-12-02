@@ -1,8 +1,11 @@
 """Verify MRN auto-generation, patient auto-link on register, and MRN lookup."""
-import json, time, urllib.request, urllib.error
+import json, secrets, time, urllib.request, urllib.error
 import pyotp
 
 BASE = "http://127.0.0.1:8000"
+
+# Throwaway accounts get a fresh random password each run (nothing guessable left behind).
+TEST_PASSWORD = secrets.token_urlsafe(16)
 
 
 def call(path, method="GET", token=None, body=None):
@@ -25,10 +28,10 @@ def call(path, method="GET", token=None, body=None):
 
 def onboard(username, role, full_name):
     s, reg = call("/api/auth/register", "POST",
-                  body={"username": username, "full_name": full_name, "password": "Passw0rd!", "role": role})
+                  body={"username": username, "full_name": full_name, "password": TEST_PASSWORD, "role": role})
     assert s == 200, (s, reg)
     secret = reg["otp_secret"]
-    s, lg = call("/api/auth/login", "POST", body={"username": username, "password": "Passw0rd!"})
+    s, lg = call("/api/auth/login", "POST", body={"username": username, "password": TEST_PASSWORD})
     otp = pyotp.TOTP(secret).now()
     s, vr = call("/api/auth/verify-otp", "POST", body={"temp_token": lg["temp_token"], "otp_code": otp})
     assert s == 200, (s, vr)
