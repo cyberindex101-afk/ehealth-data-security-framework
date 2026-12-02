@@ -63,15 +63,24 @@ Automatic linkage — when someone registers as a patient, the system immediatel
 
 Role-based access control ("Option A" model) — enforced on both the backend (every protected endpoint checks the caller's role and assignment) and the frontend (sections a role may not use are removed from the page, not merely hidden):
 
-Capability	Patient	Nurse	Doctor	Admin
+**Capability	Patient	Nurse	Doctor	Admin**
 See only their own data	✅	—	—	—
+
 View assigned patients	—	✅	✅	—
+
 Record vitals	—	✅	✅	❌
+
 Create EHR records	—	❌	✅	❌
+
 Claim an unassigned patient	—	✅	✅	—
+
 Assign / reassign any patient	—	—	—	✅
+
 View all patients & visit history	—	—	—	✅ (read-only)
+
 User management & audit logs	—	—	—	✅
+
+
 The guiding principle is least privilege: a doctor cannot browse the full patient list, cannot touch patients assigned to another doctor, and an admin can oversee everything but cannot fabricate clinical data.
 
 7. Technology stack
