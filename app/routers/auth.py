@@ -33,6 +33,11 @@ from app.audit import log_event
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
+# Roles a member of the public may choose at self-registration. "admin" is deliberately
+# excluded: letting anyone sign up as admin would bypass every RBAC gate in the system.
+# Admin accounts are created only server-side (scripts/init_db.py).
+SELF_REGISTER_ROLES = tuple(r for r in settings.roles if r != "admin")
+
 
 @router.post("/register")
 def register(payload: RegisterRequest, db: Session = Depends(get_db)):
@@ -42,9 +47,13 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
     For clarity and educational purpose, this endpoint returns OTP provisioning data so
     the UI can immediately configure an authenticator app.
     """
-    role = payload.role.lower()
-    if role not in settings.roles:
-        raise HTTPException(status_code=400, detail=f"Role must be one of: {settings.roles}")
+    role = payload.role.strip().lower()
+    if role == "admin":
+        # Enforced here (the authoritative layer), not just by hiding the option in the UI,
+        # because anyone can call this API directly.
+        raise HTTPException(status_code=403, detail="Admin accounts cannot be self-registered")
+    if role not in SELF_REGISTER_ROLES:
+        raise HTTPException(status_code=400, detail=f"Role must be one of: {SELF_REGISTER_ROLES}")
 
     exists = db.query(User).filter(User.username == payload.username).first()
     if exists:
