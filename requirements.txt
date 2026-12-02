@@ -1,0 +1,25 @@
+# FastAPI web framework and ASGI server stack.
+fastapi==0.115.5
+uvicorn[standard]==0.32.0
+
+# ORM and PostgreSQL connectivity.
+SQLAlchemy==2.0.36
+psycopg2-binary==2.9.10
+
+# Security and authentication dependencies.
+# bcrypt is pinned below 4.x for compatibility with passlib 1.7.x in this stack.
+passlib[bcrypt]==1.7.4
+bcrypt==3.2.2
+PyJWT==2.9.0
+pyotp==2.9.0
+python-multipart==0.0.17
+
+# Environment/configuration loading.
+python-dotenv==1.0.1
+
+# Template rendering for the web UI.
+jinja2==3.1.4
+
+# Numeric/analytics and homomorphic-encryption fallback.
+numpy==2.1.3
+phe==1.5.0

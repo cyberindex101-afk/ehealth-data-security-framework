@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!--
+    ROLE-BASED DASHBOARD (Option A).
+
+    Learning goals for this file:
+    - Every dashboard "section" is wrapped in a <section data-roles="..."> tag.
+      The data-roles attribute lists the roles ALLOWED to see that section.
+    - dashboard.js reads the current user's role from /api/auth/me and then REMOVES
+      (deletes from the DOM — not merely hides) any section whose data-roles list does
+      NOT include that role. Result: a patient literally has no EHR/vitals forms present.
+    - This is the FRONTEND half of access control (clean per-role UX). The BACKEND
+      (require_roles guards) is the real security — the UI only decides what to show.
+
+    SECTION -> ALLOWED ROLES (mirrors the Option A permission table exactly):
+      Overview ............................. all
+      Patients list ........................ doctor, nurse, admin
+      Create EHR form ...................... doctor
+      Vitals upload/analytics form ......... doctor, nurse
+      My EHR Records (read-only) ........... patient
+      My Vitals Results (read-only) ........ patient
+      View EHR by Patient ID (read-only) ... doctor, nurse
+      View Vitals History by Patient ID .... doctor, nurse
+      Audit Logs ........................... admin
+      User Management ...................... admin
+  -->
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>E-Health | Dashboard</title>
+  <!-- Static version bumped to v=4 so browsers/CDN pick up the RBAC changes. -->
+  <link rel="stylesheet" href="/static/style.css?v=6" />
+</head>
+<body class="dashboard-body">
+  <header class="topbar">
+    <div>
+      <h1>E-Health Secure Dashboard</h1>
+      <p id="welcomeText">Loading profile...</p>
+    </div>
+    <div class="topbar-actions">
+      <span id="roleBadge" class="status-chip">Role: --</span>
+      <button id="logoutBtn" class="btn btn-danger">Logout</button>
+    </div>
+  </header>
+
+  <main class="dashboard-layout">
+    <!-- Global styled alert banner (never shows raw JSON to the user). -->
+    <div id="globalAlert" class="alert hidden" role="alert" aria-live="polite"></div>
+
+    <!-- ============================================================= -->
+    <!-- MY MEDICAL RECORD: patient ONLY. Shown FIRST so the patient    -->
+    <!-- immediately sees their own identity (patient_id + MRN + name). -->
+    <!-- The MRN is what they share with their doctor.                  -->
+    <!-- ============================================================= -->
+    <section class="card" data-roles="patient">
+      <h2>My Medical Record</h2>
+      <div id="myProfileWrap" class="summary-grid"></div>
+      <p class="muted">
+        Share your <strong>Medical Record Number (MRN)</strong> with your doctor or nurse so they can
+        locate your record and add your results.
+      </p>
+    </section>
+
+    <!-- ============================================================= -->
+    <!-- OVERVIEW: visible to ALL roles (own-scoped summary from API).  -->
+    <!-- ============================================================= -->
+    <section class="card" data-roles="patient,nurse,doctor,admin">
+      <h2>Overview</h2>
+      <div id="summaryCards" class="summary-grid"></div>
+    </section>
+
+    <!-- ============================================================= -->
+    <!-- REGISTER NEW PATIENT: doctor/nurse/admin.                      -->
+    <!-- MRN is auto-generated server-side (field left out on purpose). -->
+    <!-- On success the alert shows patient_id + MRN + name so the      -->
+    <!-- clinician can plug the id into the EHR/vitals forms.           -->
+    <!-- ============================================================= -->
+    <section class="card" data-roles="doctor,nurse,admin">
+      <h2>Register New Patient</h2>
+      <p class="muted">The Medical Record Number (MRN) is generated automatically — you do not need to enter one.</p>
+      <form id="createPatientForm" class="form-stack" novalidate>
+        <label for="newPatientName">Full Name</label>
+        <input id="newPatientName" type="text" required placeholder="e.g. Jane Doe" />
+
+        <label for="newPatientDob">Date of Birth (optional)</label>
+        <input id="newPatientDob" type="text" placeholder="YYYY-MM-DD" />
+
+        <label for="newPatientSex">Sex (optional)</label>
+        <input id="newPatientSex" type="text" placeholder="e.g. Female / Male / Other" />
+
+        <label for="newPatientLinkedUserId">Linked User ID (optional)</label>
+        <input id="newPatientLinkedUserId" type="number" min="1" placeholder="Login account id, if any" />
+
+        <button id="createPatientBtn" type="submit" class="btn btn-primary" data-loading-label="Creating...">Create Patient</button>
+      </form>
+      <div id="createPatientAlert" class="alert hidden"></div>
+    </section>
+
+    <!-- ============================================================= -->
+    <!-- FIND PATIENT BY MRN: doctor/nurse. Resolves an MRN a patient   -->
+    <!-- shared into a patient_id (identity only, no clinical data).    -->
+    <!-- ============================================================= -->
+    <section class="card" data-roles="doctor,nurse">
+      <h2>Find Patient by MRN</h2>
+      <p class="muted">Enter the MRN a self-registered patient gave you to get their Patient ID for the forms below.</p>
+      <form id="lookupForm" class="form-inline" novalidate>
+        <input id="lookupMrn" type="text" required placeholder="MRN-2026-000123" />
+        <button id="lookupBtn" type="submit" class="btn btn-secondary" data-loading-label="Searching...">Find Patient</button>
+      </form>
+      <div id="lookupResult"></div>
+    </section>
+
+    <!-- ============================================================= -->
+    <!-- PATIENTS LIST: doctor/nurse (assigned) + admin (all). No patient. -->
+    <!-- ============================================================= -->
+    <section class="card" data-roles="doctor,nurse,admin">
+      <h2>Patients</h2>
+      <div class="form-inline">
+        <button id="refreshPatientsBtn" class="btn btn-secondary">Refresh Patients</button>
+      </div>
+      <div id="patientsTableWrap" class="table-wrap"></div>
+    </section>
+
+    <!-- ============================================================= -->
+    <!-- CREATE EHR: doctor ONLY (writing a diagnosis is a clinical act).-->
+    <!-- ============================================================= -->
+    <section class="card" data-roles="doctor">
+      <h2>Create EHR Record</h2>
+      <form id="ehrForm" class="form-stack" novalidate>
+        <label for="ehrPatientId">Patient ID</label>
+        <input id="ehrPatientId" type="number" min="1" required />
+
+        <label for="ehrDiagnosis">Diagnosis</label>
+        <textarea id="ehrDiagnosis" required></textarea>
+
+        <label for="ehrPlan">Treatment Plan</label>
+        <textarea id="ehrPlan" required></textarea>
+
+        <label for="ehrNotes">Notes</label>
+        <textarea id="ehrNotes" required></textarea>
+
+        <button id="ehrSubmitBtn" type="submit" class="btn btn-primary" data-loading-label="Saving EHR...">Save EHR</button>
+      </form>
+      <div id="ehrAlert" class="alert hidden"></div>
+    </section>
+
+    <!-- ============================================================= -->
+    <!-- VITALS UPLOAD + ANALYTICS: doctor, nurse (clinical data entry). -->
+    <!-- ============================================================= -->
+    <section class="card" data-roles="doctor,nurse">
+      <h2>Vitals Analytics</h2>
+      <form id="vitalsForm" class="form-stack" novalidate>
+        <label for="vitalPatientId">Patient ID</label>
+        <input id="vitalPatientId" type="number" min="1" required />
+
+        <label for="systolicSeries">Systolic Series (comma-separated)</label>
+        <input id="systolicSeries" type="text" required placeholder="120,122,125,140,135,118" />
+
+        <label for="diastolicSeries">Diastolic Series (optional, comma-separated)</label>
+        <input id="diastolicSeries" type="text" placeholder="80,82,84,88,86,79" />
+
+        <button id="vitalsSubmitBtn" type="submit" class="btn btn-primary" data-loading-label="Analyzing...">Encrypt + Analyze + Store</button>
+      </form>
+
+      <div id="vitalsAnalyticsPanel" class="analytics-panel hidden"></div>
+    </section>
+
+    <!-- ============================================================= -->
+    <!-- VIEW EHR BY PATIENT ID: doctor, nurse (read-only lookup).       -->
+    <!-- ============================================================= -->
+    <section class="card" data-roles="doctor,nurse">
+      <h2>View EHR Records (by Patient ID)</h2>
+      <form id="viewEhrForm" class="form-inline" novalidate>
+        <input id="viewEhrPatientId" type="number" min="1" required placeholder="Patient ID" />
+        <button id="viewEhrBtn" type="submit" class="btn btn-secondary" data-loading-label="Loading...">View EHR</button>
+      </form>
+      <div id="viewEhrWrap" class="table-wrap"></div>
+    </section>
+
+    <!-- ============================================================= -->
+    <!-- VIEW VITALS HISTORY BY PATIENT ID: doctor, nurse.              -->
+    <!-- ============================================================= -->
+    <section class="card" data-roles="doctor,nurse">
+      <h2>View Vitals History (by Patient ID)</h2>
+      <form id="viewVitalsForm" class="form-inline" novalidate>
+        <input id="viewVitalsPatientId" type="number" min="1" required placeholder="Patient ID" />
+        <button id="viewVitalsBtn" type="submit" class="btn btn-secondary" data-loading-label="Loading...">View Vitals</button>
+      </form>
+      <div id="viewVitalsWrap" class="table-wrap"></div>
+    </section>
+
+    <!-- ============================================================= -->
+    <!-- MY EHR RECORDS: patient ONLY (read-only view of own records).   -->
+    <!-- ============================================================= -->
+    <section class="card" data-roles="patient">
+      <h2>My EHR Records</h2>
+      <p class="muted">A read-only view of your own electronic health records.</p>
+      <div class="form-inline">
+        <button id="refreshMyEhrBtn" class="btn btn-secondary">Refresh My Records</button>
+      </div>
+      <div id="myEhrWrap" class="table-wrap"></div>
+    </section>
+
+    <!-- ============================================================= -->
+    <!-- MY VITALS RESULTS: patient ONLY (read-only analytics summary).  -->
+    <!-- ============================================================= -->
+    <section class="card" data-roles="patient">
+      <h2>My Vitals Results</h2>
+      <p class="muted">Your blood-pressure analytics. Computations were performed while your data stayed encrypted.</p>
+      <div class="form-inline">
+        <button id="refreshMyVitalsBtn" class="btn btn-secondary">Refresh My Vitals</button>
+      </div>
+      <div id="myVitalsWrap"></div>
+    </section>
+
+    <!-- ============================================================= -->
+    <!-- DOCTOR ASSIGNMENTS: admin ONLY. Oversight of who is caring for  -->
+    <!-- whom + the ONLY place a patient is moved between clinicians.     -->
+    <!-- ============================================================= -->
+    <section class="card" data-roles="admin">
+      <h2>Doctor Assignments</h2>
+      <p class="muted">Assign patients to doctors, see each doctor's caseload, and open any patient's full record (read-only oversight).</p>
+
+      <!-- General assignment control: pick a Patient ID + a doctor, then Assign. -->
+      <form id="assignForm" class="form-inline" novalidate>
+        <input id="assignPatientId" type="number" min="1" required placeholder="Patient ID" />
+        <!-- Doctor dropdown is populated from /api/admin/assignments. -->
+        <select id="assignDoctorSelect" required></select>
+        <button id="assignBtn" type="submit" class="btn btn-primary" data-loading-label="Assigning...">Assign to Doctor</button>
+      </form>
+      <div id="assignAlert" class="alert hidden"></div>
+
+      <!-- Unassigned patients surfaced prominently so the admin knows who needs a doctor. -->
+      <h3>Patients Without a Doctor</h3>
+      <div id="unassignedWrap" class="table-wrap"></div>
+
+      <!-- Per-doctor grouping: one compact table of patients under each doctor. -->
+      <h3>Caseload by Doctor</h3>
+      <div class="form-inline">
+        <button id="refreshAssignmentsBtn" class="btn btn-secondary">Refresh Assignments</button>
+      </div>
+      <div id="assignmentsWrap"></div>
+
+      <!-- Expanding detail panel for a clicked patient (full record, read-only). Hidden by default. -->
+      <div id="patientDetailPanel" class="analytics-panel hidden"></div>
+    </section>
+
+    <!-- ============================================================= -->
+    <!-- USER MANAGEMENT: admin ONLY (oversight of all accounts).        -->
+    <!-- ============================================================= -->
+    <section class="card" data-roles="admin">
+      <h2>User Management</h2>
+      <div class="form-inline">
+        <button id="loadUsersBtn" class="btn btn-secondary">Load Users</button>
+      </div>
+      <div id="usersTableWrap" class="table-wrap"></div>
+    </section>
+
+    <!-- ============================================================= -->
+    <!-- AUDIT LOGS: admin ONLY (Audit/Monitoring = Administrator).      -->
+    <!-- ============================================================= -->
+    <section class="card" data-roles="admin">
+      <h2>Audit Logs</h2>
+      <div class="form-inline">
+        <button id="loadAuditBtn" class="btn btn-secondary">Load Audit Logs</button>
+      </div>
+      <div id="auditTableWrap" class="table-wrap"></div>
+    </section>
+  </main>
+
+  <!-- Static version bumped to v=6 so browsers/CDN pick up the assignment-workflow changes. -->
+  <script src="/static/app.js?v=6"></script>
+  <script src="/static/dashboard.js?v=6"></script>
+</body>
+</html>

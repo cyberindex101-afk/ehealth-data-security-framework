@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!--
+    Registration page for the E-Health framework.
+
+    Learning notes for junior developers:
+    - This page handles ONLY registration + authenticator setup UX.
+    - It does not handle login or OTP verification directly.
+    - We keep concerns separated so each page has one clear responsibility.
+  -->
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>E-Health | Register</title>
+  <link rel="stylesheet" href="/static/style.css?v=5" />
+</head>
+<body class="auth-body">
+  <main class="auth-layout">
+    <section class="auth-card">
+      <h1 class="brand-title">E-Health Registration</h1>
+      <p class="brand-subtitle">Create your secure account and set up authenticator MFA.</p>
+
+      <div id="registerAlert" class="alert hidden" role="alert" aria-live="polite"></div>
+
+      <form id="registerForm" class="form-stack" novalidate>
+        <label for="fullName">Full Name</label>
+        <input id="fullName" name="fullName" type="text" required placeholder="Jane Doe" />
+
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" required minlength="3" placeholder="janedoe" />
+
+        <label for="role">Role</label>
+        <select id="role" name="role" required>
+          <option value="patient">Patient</option>
+          <option value="doctor">Doctor</option>
+          <option value="nurse">Nurse</option>
+          <option value="admin">Admin</option>
+        </select>
+
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" required minlength="8" placeholder="At least 8 characters" />
+
+        <label for="confirmPassword">Confirm Password</label>
+        <input id="confirmPassword" name="confirmPassword" type="password" required minlength="8" placeholder="Repeat your password" />
+
+        <button id="registerBtn" type="submit" class="btn btn-primary" data-loading-label="Registering...">Register</button>
+      </form>
+
+      <!--
+        MFA setup panel shown only after successful registration.
+        Critical UX/security rule:
+        - We never dump raw JSON into the UI.
+        - We show a QR code and a clearly labeled manual key.
+      -->
+      <section id="mfaSetupPanel" class="mfa-panel hidden" aria-live="polite">
+        <h2>Setup your Authenticator</h2>
+        <p>Scan this QR code with Google Authenticator or Authy.</p>
+        <div id="qrCodeBox" class="qr-box"></div>
+
+        <label for="manualKey">Manual entry key</label>
+        <div class="manual-key-row">
+          <input id="manualKey" type="text" readonly />
+          <button id="copyKeyBtn" type="button" class="btn btn-secondary">Copy</button>
+        </div>
+
+        <button id="goLoginBtn" type="button" class="btn btn-primary">I've set up my authenticator → Go to Login</button>
+      </section>
+
+      <p class="auth-link">
+        Already have an account?
+        <a href="/login">Login here</a>
+      </p>
+    </section>
+  </main>
+
+  <!-- qrcode.js CDN required by user request -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="/static/app.js?v=5"></script>
+  <script src="/static/register.js?v=5"></script>
+</body>
+</html>

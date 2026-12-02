@@ -1,0 +1,13 @@
+# Python cache/bytecode
+__pycache__/
+*.pyc
+
+# Virtual environment
+venv/
+
+# Local env and logs
+.env
+*.log
+
+# Local SQLite fallback file (if used)
+ehealth_dev.db

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!--
+    OTP verification page.
+
+    Key flow behavior:
+    - Reads temp_token from sessionStorage (set by login page).
+    - If missing, user is redirected back to /login.
+    - On success, stores access token and redirects to /dashboard.
+  -->
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>E-Health | Verify OTP</title>
+  <link rel="stylesheet" href="/static/style.css?v=5" />
+</head>
+<body class="auth-body">
+  <main class="auth-layout">
+    <section class="auth-card">
+      <h1 class="brand-title">Verify Authenticator Code</h1>
+      <p class="brand-subtitle">Enter your 6-digit authenticator code.</p>
+
+      <div id="otpAlert" class="alert hidden" role="alert" aria-live="polite"></div>
+
+      <form id="otpForm" class="form-stack" novalidate>
+        <label for="otpCode">Authenticator Code</label>
+        <input id="otpCode" name="otpCode" type="text" inputmode="numeric" maxlength="6" minlength="6" required placeholder="123456" autofocus />
+
+        <button id="otpBtn" type="submit" class="btn btn-primary" data-loading-label="Verifying...">Verify</button>
+      </form>
+
+      <p class="auth-link">
+        Wrong account?
+        <a href="/login">Back to Login</a>
+      </p>
+    </section>
+  </main>
+
+  <script src="/static/app.js?v=5"></script>
+  <script src="/static/otp.js?v=5"></script>
+</body>
+</html>

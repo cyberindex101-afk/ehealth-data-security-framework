@@ -1,0 +1,23 @@
+# Systemd service for the E-Health FastAPI backend.
+#
+# This unit keeps the backend running continuously and auto-restarts on failures.
+# It is designed for this VM's persistent project directory convention.
+
+[Unit]
+Description=E-Health Data Security Framework FastAPI Service
+After=network-online.target
+Wants=network-online.target
+RequiresMountsFor=/home/ubuntu
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/ehealth
+EnvironmentFile=/home/ubuntu/.config/ehealth.env
+Environment=EHEALTH_JWT_SECRET=change-this-secret-in-production
+ExecStart=/home/ubuntu/ehealth/venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

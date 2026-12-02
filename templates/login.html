@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!--
+    Login page for username/password stage only.
+
+    Design intent:
+    - Keep this page focused on credential validation.
+    - If successful, we store temp_token in sessionStorage and redirect to /verify-otp.
+    - We NEVER display temp_token to the user.
+  -->
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>E-Health | Login</title>
+  <link rel="stylesheet" href="/static/style.css?v=5" />
+</head>
+<body class="auth-body">
+  <main class="auth-layout">
+    <section class="auth-card">
+      <h1 class="brand-title">E-Health Login</h1>
+      <p class="brand-subtitle">Enter your account credentials to continue.</p>
+
+      <div id="loginAlert" class="alert hidden" role="alert" aria-live="polite"></div>
+
+      <form id="loginForm" class="form-stack" novalidate>
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" required placeholder="janedoe" />
+
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" required placeholder="Your password" />
+
+        <button id="loginBtn" type="submit" class="btn btn-primary" data-loading-label="Logging in...">Login</button>
+      </form>
+
+      <p class="auth-link">
+        Don't have an account?
+        <a href="/">Register here</a>
+      </p>
+    </section>
+  </main>
+
+  <script src="/static/app.js?v=5"></script>
+  <script src="/static/login.js?v=5"></script>
+</body>
+</html>
