@@ -4,6 +4,27 @@
 
 An electronic health record (EHR) backend built with FastAPI and PostgreSQL. It has multi-factor login, role-based access for patients, nurses, doctors and admins, and Paillier homomorphic encryption for blood-pressure analytics.
 
+## What the app does
+
+Clinics keep some of the most sensitive data there is: diagnoses, treatment plans and vital signs. This app is a patient records system built around protecting that data. Everyone signs in with a password and a code from their phone. Each person sees only the records their role allows. Blood-pressure readings are encrypted before they are saved.
+
+A typical day in the app:
+
+1. **A patient signs up** on the website and scans a QR code with an authenticator app such as Google Authenticator. They are given a medical record number straight away.
+2. **An administrator sets up the care team.** They create the doctor and nurse accounts and assign patients to them.
+3. **A nurse records blood pressure.** They enter a series of readings for one of their patients. The app encrypts the readings and works out the average and any repeating patterns from the encrypted values. It flags the patient if the average is 140 mmHg or higher, the usual threshold for high blood pressure.
+4. **A doctor writes the clinical notes:** diagnosis, treatment plan and notes, only for patients assigned to them.
+5. **The patient checks their results.** They see their own records and blood-pressure results, and nothing about anyone else.
+6. **The administrator reviews activity.** Every login, record view and change goes into an audit log, and they can see each doctor's patient list. Administrators can read records but cannot write clinical data.
+
+## What it demonstrates
+
+- **Authentication:** passwords hashed with bcrypt, a second factor using authenticator codes, account lockout and protection against reused codes.
+- **Authorization:** every endpoint checks the user's role and whether they are assigned to the patient, and the tests check what each role can and cannot do.
+- **Applied cryptography:** homomorphic encryption with Paillier, which lets the server calculate on encrypted readings without decrypting them one by one.
+- **Backend engineering:** a REST API, a relational data model, schema migrations that work on PostgreSQL and SQLite, and a multi-page web front end.
+- **Quality:** 66 automated tests, run on every push by GitHub Actions against PostgreSQL.
+
 ## Features
 
 - **Accounts:** patients register themselves and get a medical record number (`MRN-2026-000001`) automatically. Doctor and nurse accounts are created by an admin.
