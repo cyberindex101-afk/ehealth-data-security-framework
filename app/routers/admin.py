@@ -1,7 +1,5 @@
 
 
-import json
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -9,6 +7,7 @@ from app.database import get_db
 from app.models import User, Patient, EHRRecord, EncryptedVital
 from app.security import require_roles
 from app.audit import log_event
+from app.services.analytics import vital_view
 
 
 # All routes here are admin-only; the prefix keeps the oversight API grouped and obvious.
@@ -132,24 +131,7 @@ def get_patient_full(
         .order_by(EncryptedVital.id.desc())
         .all()
     )
-    vitals_history = []
-    for r in vital_rows:
-        # The analytics snapshot is stored as a JSON string; parse it back for the UI (never show
-        # the raw encrypted payload — just the already-computed result summary).
-        snapshot = json.loads(r.analytics_snapshot_json) if r.analytics_snapshot_json else {}
-        vitals_history.append(
-            {
-                "id": r.id,
-                "patient_id": r.patient_id,
-                "uploaded_by_user_id": r.uploaded_by_user_id,
-                "he_scheme": r.he_scheme,
-                "noise_score": r.noise_score,
-                "bootstrapped": r.bootstrapped,
-                "encrypted_result": snapshot.get("encrypted_result"),
-                "decrypted_result": snapshot.get("decrypted_result"),
-                "created_at": r.created_at,
-            }
-        )
+    vitals_history = [vital_view(r) for r in vital_rows]
 
     # Audit the oversight read: viewing a full clinical record is exactly the kind of access an
     # audit trail should capture.

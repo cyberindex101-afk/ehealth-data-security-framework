@@ -26,12 +26,18 @@ from app.security import (
     decode_token,
     verify_otp_code,
     get_current_user,
+    is_locked,
+    record_auth_failure,
+    clear_auth_failures,
 )
 from app.config import settings
 from app.audit import log_event
 
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
+
+SELF_REGISTER_ROLES = ("patient",)
+LOCKED_MESSAGE = "Too many failed attempts. Try again later."
 
 
 @router.post("/register")
@@ -42,9 +48,9 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
     For clarity and educational purpose, this endpoint returns OTP provisioning data so
     the UI can immediately configure an authenticator app.
     """
-    role = payload.role.lower()
-    if role not in settings.roles:
-        raise HTTPException(status_code=400, detail=f"Role must be one of: {settings.roles}")
+    role = payload.role.strip().lower()
+    if role not in SELF_REGISTER_ROLES:
+        raise HTTPException(status_code=403, detail="Staff accounts are created by an administrator")
 
     exists = db.query(User).filter(User.username == payload.username).first()
     if exists:
@@ -130,7 +136,12 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
     This token cannot access protected resources because `mfa_verified=False`.
     """
     user = db.query(User).filter(User.username == payload.username, User.is_active.is_(True)).first()
+    if user and is_locked(user):
+        log_event(db, action="login_locked", resource_type="auth", user=user)
+        raise HTTPException(status_code=429, detail=LOCKED_MESSAGE)
     if not user or not verify_password(payload.password, user.password_hash):
+        if user:
+            record_auth_failure(db, user)
         log_event(db, action="login_failed", resource_type="auth", details=f"username={payload.username}")
         raise HTTPException(status_code=401, detail="Invalid username or password")
 
@@ -165,9 +176,19 @@ def verify_otp(payload: VerifyOTPRequest, db: Session = Depends(get_db)):
     if not user:
         raise HTTPException(status_code=401, detail="User not found")
 
-    if not verify_otp_code(user.otp_secret, payload.otp_code):
+    if is_locked(user):
+        log_event(db, action="login_locked", resource_type="auth", user=user)
+        raise HTTPException(status_code=429, detail=LOCKED_MESSAGE)
+
+    otp_step = verify_otp_code(user.otp_secret, payload.otp_code, user.last_otp_step)
+    if otp_step is None:
+        record_auth_failure(db, user)
         log_event(db, action="otp_failed", resource_type="auth", user=user)
         raise HTTPException(status_code=401, detail="Invalid OTP code")
+
+    user.last_otp_step = otp_step
+    db.commit()
+    clear_auth_failures(db, user)
 
     access_token = create_token(
         subject=user.username,

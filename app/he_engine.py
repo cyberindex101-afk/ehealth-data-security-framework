@@ -19,14 +19,21 @@ Important educational note:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
+import os
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 from phe import paillier
 from phe.paillier import EncryptedNumber
+
+from app.config import settings
+
+KEY_BITS = 2048
 
 
 @dataclass
@@ -47,7 +54,10 @@ class HEEngine:
     descriptors in the `encryption_keys` table.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, key_file: str | None = None) -> None:
+        self.key_file = Path(key_file) if key_file else None
+        self._public_key: paillier.PaillierPublicKey | None = None
+        self._private_key: paillier.PaillierPrivateKey | None = None
         self.tenseal_available = False
         self.mode = "paillier_ckks_simulation"
 
@@ -61,8 +71,47 @@ class HEEngine:
         except Exception:
             self.tenseal_available = False
 
-        # Generate additive homomorphic keypair used by fallback simulation.
-        self.public_key, self.private_key = paillier.generate_paillier_keypair(n_length=1024)
+    def _write_key_file(self, private_key: paillier.PaillierPrivateKey) -> None:
+        self.key_file.parent.mkdir(parents=True, exist_ok=True)
+        data = json.dumps({"n": str(private_key.public_key.n), "p": str(private_key.p), "q": str(private_key.q)})
+        fd = os.open(self.key_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(data)
+
+    def _load_keys(self) -> None:
+        if self._private_key is not None:
+            return
+        if self.key_file and self.key_file.exists():
+            data = json.loads(self.key_file.read_text(encoding="utf-8"))
+            public_key = paillier.PaillierPublicKey(int(data["n"]))
+            private_key = paillier.PaillierPrivateKey(public_key, int(data["p"]), int(data["q"]))
+        else:
+            public_key, private_key = paillier.generate_paillier_keypair(n_length=KEY_BITS)
+            if self.key_file:
+                self._write_key_file(private_key)
+        self._public_key, self._private_key = public_key, private_key
+
+    def import_legacy_private_key(self, descriptor: dict[str, Any]) -> bool:
+        if not self.key_file or self.key_file.exists() or self._private_key is not None:
+            return False
+        p, q = int(descriptor["p"]), int(descriptor["q"])
+        public_key = paillier.PaillierPublicKey(p * q)
+        self._write_key_file(paillier.PaillierPrivateKey(public_key, p, q))
+        return True
+
+    @property
+    def public_key(self) -> paillier.PaillierPublicKey:
+        self._load_keys()
+        return self._public_key
+
+    @property
+    def private_key(self) -> paillier.PaillierPrivateKey:
+        self._load_keys()
+        return self._private_key
+
+    @property
+    def key_id(self) -> str:
+        return hashlib.sha256(str(self.public_key.n).encode()).hexdigest()[:16]
 
     # -------------------------------------------------------------------------
     # Serialization helpers
@@ -88,16 +137,6 @@ class HEEngine:
     def public_key_descriptor(self) -> dict[str, Any]:
         """Return serializable public key details."""
         return {"n": str(self.public_key.n), "g": str(self.public_key.g)}
-
-    def private_key_descriptor(self) -> dict[str, Any]:
-        """
-        Return serializable private key details.
-
-        Security note:
-        - This is for educational reproducibility only.
-        - In production, private key components belong in an HSM/KMS, not a table.
-        """
-        return {"p": str(self.private_key.p), "q": str(self.private_key.q)}
 
     # -------------------------------------------------------------------------
     # Encryption / decryption primitives
@@ -249,4 +288,4 @@ class HEEngine:
 
 # Create a single process-wide engine instance.
 # This keeps behavior deterministic for service-level calls.
-he_engine = HEEngine()
+he_engine = HEEngine(settings.he_key_file)

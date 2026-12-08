@@ -27,6 +27,7 @@ from app.schemas import PatientCreateRequest, EHRCreateRequest, AssignmentReques
 from app.security import require_roles, get_current_user
 from app.audit import log_event
 from app.services.identifiers import generate_unique_mrn
+from app.services.analytics import vital_view
 
 
 router = APIRouter(prefix="/api/patients", tags=["Patients & EHR"])
@@ -341,8 +342,6 @@ def list_my_vitals(
     acting_user: User = Depends(require_roles("patient")),
 ):
     """Return the vitals analytics snapshots for the Patient linked to the current patient user."""
-    import json
-
     patient = _resolve_linked_patient(db, acting_user)
 
     rows = (
@@ -353,22 +352,7 @@ def list_my_vitals(
     )
     log_event(db, action="list_my_vitals", resource_type="encrypted_vitals", resource_id=str(patient.id), user=acting_user)
 
-    output = []
-    for r in rows:
-        snapshot = json.loads(r.analytics_snapshot_json) if r.analytics_snapshot_json else {}
-        output.append(
-            {
-                "id": r.id,
-                "patient_id": r.patient_id,
-                "he_scheme": r.he_scheme,
-                "noise_score": r.noise_score,
-                "bootstrapped": r.bootstrapped,
-                "encrypted_result": snapshot.get("encrypted_result"),
-                "decrypted_result": snapshot.get("decrypted_result"),
-                "created_at": r.created_at,
-            }
-        )
-    return output
+    return [vital_view(r, include_uploader=False) for r in rows]
 
 
 # =============================================================================

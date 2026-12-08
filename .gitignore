@@ -11,3 +11,10 @@ venv/
 
 # Local SQLite fallback file (if used)
 ehealth_dev.db
+
+# Homomorphic-encryption private key
+ehealth_he_key.json
+*.key.json
+
+# Test and tool caches
+.pytest_cache/

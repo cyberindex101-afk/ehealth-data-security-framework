@@ -824,6 +824,54 @@
     });
   }
 
+  function wireCreateStaffSection() {
+    const form = document.getElementById("createStaffForm");
+    const alertBox = document.getElementById("createStaffAlert");
+    const btn = document.getElementById("createStaffBtn");
+    const panel = document.getElementById("staffMfaPanel");
+    const qrBox = document.getElementById("staffQrBox");
+    const keyInput = document.getElementById("staffManualKey");
+    if (!form) return;
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      EH.hideAlert(alertBox);
+      panel.classList.add("hidden");
+
+      const body = {
+        full_name: document.getElementById("staffFullName").value.trim(),
+        username: document.getElementById("staffUsername").value.trim(),
+        role: document.getElementById("staffRole").value,
+        password: document.getElementById("staffPassword").value,
+      };
+      if (!body.full_name || !body.username || !body.password) {
+        EH.showAlert(alertBox, "All fields are required.", "error");
+        return;
+      }
+      if (body.password.length < 12) {
+        EH.showAlert(alertBox, "Password must be at least 12 characters.", "error");
+        return;
+      }
+
+      try {
+        EH.setButtonLoading(btn, true);
+        const result = await authRequest("/api/users/", { method: "POST", body });
+        EH.showAlert(alertBox, `Created ${result.role} account "${result.username}" (user ID ${result.id}).`, "success");
+        qrBox.innerHTML = "";
+        if (typeof QRCode !== "undefined") {
+          new QRCode(qrBox, { text: result.otp_provisioning_uri, width: 180, height: 180 });
+        }
+        keyInput.value = result.otp_secret || "";
+        panel.classList.remove("hidden");
+        form.reset();
+      } catch (error) {
+        EH.showAlert(alertBox, error.message || "Could not create staff account.", "error");
+      } finally {
+        EH.setButtonLoading(btn, false);
+      }
+    });
+  }
+
   function wireUsersSection() {
     const wrap = document.getElementById("usersTableWrap");
     const btn = document.getElementById("loadUsersBtn");
@@ -888,6 +936,7 @@
       wireMyEhrSection();
       wireMyVitalsSection();
       wireAssignmentsSection();    // admin doctor-assignment oversight
+      wireCreateStaffSection();
       wireUsersSection();
       wireAuditSection();
     } catch (error) {

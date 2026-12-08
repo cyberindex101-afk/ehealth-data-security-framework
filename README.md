@@ -1,114 +1,165 @@
-E-Health Data Security Framework
-A privacy-preserving Electronic Health Record (EHR) platform built on homomorphic-encryption principles
+# E-Health Data Security Framework
 
+[![tests](https://github.com/cyberindex101-afk/ehealth-data-security-framework/actions/workflows/tests.yml/badge.svg)](https://github.com/cyberindex101-afk/ehealth-data-security-framework/actions/workflows/tests.yml)
 
-1. One-paragraph summary (for a quick read)
-This project is a working healthcare records system that lets doctors and nurses run analytics on a patient's blood-pressure data while that data stays encrypted — the system can calculate averages, detect hypertension risk, and find patterns without ever exposing the raw medical readings in the clear. On top of that privacy core it implements the things a real clinical system needs: secure multi-factor login, strict role-based permissions (doctor / nurse / admin / patient), automatic patient identity (medical record numbers), a patient-to-doctor assignment workflow, and a complete tamper-evident audit trail. It is organized as a 7-layer security architecture, backed by PostgreSQL, and deployed as a live web application.
+An electronic health record (EHR) backend built with FastAPI and PostgreSQL. It has multi-factor login, role-based access for patients, nurses, doctors and admins, and Paillier homomorphic encryption for blood-pressure analytics.
 
-2. The problem it solves
-Health data is among the most sensitive data that exists, and it is heavily regulated (HIPAA, GDPR). The traditional way to analyze patient data is to decrypt it first — which creates a window where private medical information is exposed to the server, the database, and anyone who can reach them.
+## Features
 
-Homomorphic encryption changes that: it allows computation directly on encrypted data, so the server can produce useful medical insights (e.g. "is this patient's average blood pressure in the hypertensive range?") without ever decrypting the underlying readings. This project demonstrates that idea end-to-end inside a realistic, role-aware clinical application rather than as an isolated math demo.
+- **Accounts:** patients register themselves and get a medical record number (`MRN-2026-000001`) automatically. Doctor and nurse accounts are created by an admin.
+- **Login:** password plus a TOTP code from an authenticator app. Five failed attempts lock the account for 15 minutes, and a code can only be used once.
+- **Access control:** checked on every API endpoint. The dashboard only shows the sections a role may use.
+- **Encrypted vitals:** blood-pressure readings are encrypted before they are stored. The mean and a discrete Fourier transform are computed on the ciphertexts.
+- **Audit log:** logins, record views and changes are recorded, and admins can read the log.
+- **Patient assignment:** doctors and nurses can claim unassigned patients. Admins can assign or reassign any patient.
 
-3. What the system actually does (features)
-For patients
+| Capability | Patient | Nurse | Doctor | Admin |
+|---|---|---|---|---|
+| See only their own data | Yes | — | — | — |
+| View assigned patients | — | Yes | Yes | — |
+| Record vitals | — | Yes | Yes | No |
+| Create EHR records | — | No | Yes | No |
+| Claim an unassigned patient | — | Yes | Yes | — |
+| Assign / reassign any patient | — | — | — | Yes |
+| View all patients & visit history | — | — | — | Yes (read-only) |
+| User management & audit logs | — | — | — | Yes |
 
-Self-service registration with multi-factor authentication (password + one-time code).
-An automatically generated Medical Record Number (MRN) issued the moment they sign up.
-A personal dashboard showing their own identity and their own (read-only) health records and vitals results — and nothing belonging to anyone else.
-For doctors and nurses
+## How the encryption works
 
-Secure login and a clinical dashboard scoped to the patients assigned to them.
-Find a patient by MRN without being able to browse the entire patient roster (privacy by default).
-A "Claim / Assign to me" workflow: when a clinician tries to work on a patient who has no doctor yet, the system offers to assign them and then completes the action automatically.
-Encrypted blood-pressure analytics — enter a series of readings and receive an encrypted-computed mean, a hypertension assessment, and Fourier (frequency-pattern) analysis.
-Doctors can create electronic health records; nurses can record vitals — each limited to their assigned patients.
-For administrators
+Readings are encrypted with Paillier (2048-bit keys, using the `phe` library). Paillier can add ciphertexts together and multiply them by plain numbers. That is enough to compute the mean and the Fourier components without decrypting the individual readings.
 
-Oversight of the whole system: user management and a full, searchable audit log.
-A Doctor Assignments console: a per-doctor table of every patient assigned to them, with click-through to each patient's full information and visit history.
-The authority to assign or reassign any patient to any doctor (clinicians cannot reassign each other's patients).
-Read-only clinical oversight: an admin can view any record for governance, but is deliberately blocked from entering clinical data.
-4. The 7-layer security architecture
-The system is organized into seven cooperating layers, each with a clear responsibility:
+When an authorised user views a result, the server decrypts it and compares the mean systolic value with the 140 mmHg hypertension threshold. The database stores only ciphertexts. The private key is kept in a file outside the database, set by `EHEALTH_HE_KEY_FILE`.
 
-Layer	Responsibility	How it's implemented
-1. User Layer	Role-specific dashboards	Separate UI experiences for doctor, nurse, admin, patient
-2. Application Layer	API + web interface	FastAPI REST endpoints and a multi-page HTML/JS front end
-3. Authentication & Access Control	Who you are, what you may do	JWT sessions + one-time-password MFA + role-based access control
-4. Homomorphic Encryption	Compute on encrypted data	Encryption engine with CKKS detection and a Paillier-based fallback
-5. Cloud Storage	Durable, structured persistence	PostgreSQL for users, patients, records, encrypted vitals, keys, audit
-6. Secure Processing	Analytics without decryption	Encrypted mean, hypertension check, Fourier analysis, noise refresh
-7. Audit & Monitoring	Accountability	Centralized audit trail of authentication and data actions
-5. How the privacy / encryption part works
-The encryption engine is designed to use CKKS homomorphic encryption (via Microsoft SEAL / TenSEAL) when available, and otherwise falls back to a guaranteed-operational Paillier scheme so the system always runs. The secure-processing pipeline for blood pressure demonstrates the full homomorphic lifecycle:
+## Running locally
 
-Encrypt the patient's blood-pressure series.
-Bootstrapping — refresh the ciphertext when accumulated "noise" from repeated computation grows past a threshold, so further operations remain valid. (Bootstrapping is the technique that makes unlimited computation on encrypted data possible.)
-Compute the mean on the encrypted data.
-Hypertension detection — flag risk when the mean systolic reading is high (clinical threshold around 140 mmHg).
-Fourier / Discrete Fourier Transform (DFT) — analyze the readings in the frequency domain to surface periodic patterns and anomalies.
-This mirrors the methodology specified in the project's governing research document (Chapters 3 & 4), specifically its sections on bootstrapping and Fourier transformation applied to encrypted blood-pressure data.
+Requires Python 3.12 or later. PostgreSQL is optional: without `EHEALTH_DATABASE_URL` the app uses a local SQLite file.
 
-Engineering honesty: the fallback path is clearly documented as a CKKS-like simulation, because Paillier is additively homomorphic rather than fully homomorphic. The point demonstrated is the complete secure-processing workflow and lifecycle, with a clean upgrade path to full CKKS.
+```bash
+git clone https://github.com/cyberindex101-afk/ehealth-data-security-framework.git
+cd ehealth-data-security-framework
+python -m venv venv
+source venv/bin/activate        # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env            # then set EHEALTH_JWT_SECRET and the database URL
+python scripts/init_db.py       # creates the admin account and prints its OTP secret
+uvicorn app.main:app --reload
+```
 
-6. Identity and access model (a core engineering theme)
-A lot of the real engineering value in this project is in getting identity and permissions right, because that is where healthcare systems leak data.
+Open http://127.0.0.1:8000 to register, or go to `/login`. The interactive API docs are at `/docs`.
 
-Two identifiers per patient
+Generate a JWT secret with:
 
-An internal numeric Patient ID (database key used by forms).
-A human-facing Medical Record Number auto-generated as MRN-{YEAR}-{000001} — unique even under simultaneous sign-ups, so clinicians never invent or mistype one.
-Automatic linkage — when someone registers as a patient, the system immediately creates their clinical record, issues the MRN, and links it to their login, so a new patient can see their own data from first login.
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
 
-Role-based access control ("Option A" model) — enforced on both the backend (every protected endpoint checks the caller's role and assignment) and the frontend (sections a role may not use are removed from the page, not merely hidden):
+| Variable | Purpose |
+|---|---|
+| `EHEALTH_JWT_SECRET` | Signs session tokens |
+| `EHEALTH_DATABASE_URL` | Database connection string |
+| `EHEALTH_HE_KEY_FILE` | Path of the encryption key file, created on first use |
+| `EHEALTH_ADMIN_PASSWORD` | Password for the first admin account (`init_db.py` generates one if unset) |
+| `EHEALTH_JWT_ACCESS_MINUTES` / `EHEALTH_JWT_MFA_MINUTES` | Token lifetimes |
+| `EHEALTH_LOGIN_MAX_FAILURES` / `EHEALTH_LOGIN_LOCKOUT_MINUTES` | Lockout settings |
 
-**Capability	Patient	Nurse	Doctor	Admin**
-See only their own data	✅	—	—	—
+## Running tests
 
-View assigned patients	—	✅	✅	—
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
 
-Record vitals	—	✅	✅	❌
+The tests use a temporary SQLite database. To run them against PostgreSQL, set `EHEALTH_TEST_DATABASE_URL`. GitHub Actions runs the same suite against PostgreSQL 16 on every push.
 
-Create EHR records	—	❌	✅	❌
+## API examples
 
-Claim an unassigned patient	—	✅	✅	—
+Register a patient:
 
-Assign / reassign any patient	—	—	—	✅
+```bash
+curl -X POST http://127.0.0.1:8000/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"username": "jane", "full_name": "Jane Doe", "password": "a-long-password-123"}'
+```
 
-View all patients & visit history	—	—	—	✅ (read-only)
+```json
+{
+  "message": "Registration successful. Configure OTP in your authenticator app.",
+  "user_id": 1,
+  "otp_secret": "WX2SOXUN45SLP4SIRYP6K2DAFJN7F6XH",
+  "otp_provisioning_uri": "otpauth://totp/EHealthFramework:jane?secret=WX2SOXUN45SLP4SIRYP6K2DAFJN7F6XH&issuer=EHealthFramework",
+  "patient_id": 1,
+  "medical_record_number": "MRN-2026-000001"
+}
+```
 
-User management & audit logs	—	—	—	✅
+Log in with the password, then with the authenticator code:
 
+```bash
+curl -X POST http://127.0.0.1:8000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username": "jane", "password": "a-long-password-123"}'
+# {"message": "Password validated. Submit OTP to complete MFA.", "temp_token": "eyJ...", "otp_required": true}
 
-The guiding principle is least privilege: a doctor cannot browse the full patient list, cannot touch patients assigned to another doctor, and an admin can oversee everything but cannot fabricate clinical data.
+curl -X POST http://127.0.0.1:8000/api/auth/verify-otp \
+  -H "Content-Type: application/json" \
+  -d '{"temp_token": "eyJ...", "otp_code": "123456"}'
+# {"access_token": "eyJ...", "token_type": "bearer", "role": "patient", "username": "jane"}
+```
 
-7. Technology stack
-Backend: Python, FastAPI, SQLAlchemy ORM, Uvicorn (ASGI)
-Database: PostgreSQL
-Security: JWT (PyJWT), one-time-password MFA (pyotp / TOTP), password hashing (passlib + bcrypt)
-Cryptography: TenSEAL/CKKS (detected) with a Paillier homomorphic fallback (phe), NumPy for numeric/Fourier work
-Frontend: Server-rendered HTML (Jinja2) with vanilla JavaScript, multi-page auth flow (register → MFA setup via QR → login → OTP → dashboard)
-Deployment: systemd-managed service behind nginx, served over HTTPS on a public hostname
-Quality: dedicated automated test suites for RBAC, identity, and the assignment workflow
-8. Engineering decisions worth highlighting (for technical reviewers)
-Defense in depth — access control is enforced in the API layer (authoritative) and reflected in the UI (clean per-role experience). The UI never decides security on its own.
-Graceful cryptographic degradation — the system prefers full CKKS but guarantees it still runs with a documented fallback, rather than failing when a heavy native dependency is unavailable.
-Concurrency-safe identifier generation — MRNs are generated with a uniqueness retry loop around a database UNIQUE constraint, so two simultaneous registrations cannot collide.
-Idempotent, zero-downtime migrations — schema changes run on startup using IF NOT EXISTS guards and safe backfills, so deployments never break an existing database.
-Tamper-evident auditing — authentication and data actions are written to a central audit log, satisfying the HIPAA/GDPR-style accountability requirement.
-Educational code quality — every module is heavily commented explaining what and why, making the codebase readable and maintainable.
-9. Testing & verification
-The project ships with automated test suites that are run against the live system:
+Create a doctor account (admin token):
 
-RBAC suite — verifies every role can do exactly what it should and nothing more.
-Identity suite — verifies auto-MRN issuance, patient self-profile access, and MRN lookup rules.
-Assignment suite — verifies doctor self-claim, rejection of cross-doctor claims, admin reassignment with role validation, and admin read-only oversight.
-All suites pass, and the deployed application is health-checked and verified end-to-end (registration, login with MFA, role dashboards, encrypted analytics, assignment flow).
+```bash
+curl -X POST http://127.0.0.1:8000/api/users/ \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"username": "dr.smith", "full_name": "Dr Smith", "role": "doctor", "password": "a-long-password-123"}'
+```
 
-10. What this project demonstrates (skills summary)
-Applied privacy-preserving cryptography (homomorphic encryption, bootstrapping, encrypted signal analysis) in a real application context.
-Secure backend engineering with FastAPI and PostgreSQL: authentication, MFA, RBAC, auditing.
-Security architecture thinking: layered design, least-privilege access, defense in depth.
-Full-stack delivery: database → API → multi-page web UI → live deployment.
-Production discipline: automated tests, safe migrations, systemd/nginx deployment, honest documentation of trade-offs.
+Upload readings for an assigned patient (doctor or nurse token):
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/vitals/upload \
+  -H "Authorization: Bearer $DOCTOR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"patient_id": 1, "systolic_series": [128, 135, 142, 150, 147, 139], "diastolic_series": [82, 86, 90, 95, 92, 88]}'
+```
+
+```json
+{
+  "message": "Encrypted vitals stored and analytics completed",
+  "vital_id": 1,
+  "encrypted_result": {
+    "engine_mode": "paillier_ckks_simulation",
+    "mean_encrypted": {"mean_cipher": {"ciphertext": "2815342028028903097639...", "exponent": -18}}
+  },
+  "decrypted_result": {
+    "mean_systolic": 140.17,
+    "hypertension_assessment": {"systolic_threshold": 140.0, "mean_systolic": 140.17, "is_hypertensive": true},
+    "fourier_top_components": [{"k": 0, "real": 841.0, "imag": 0.0, "magnitude": 841.0}]
+  }
+}
+```
+
+| Status | Meaning |
+|---|---|
+| 401 | Missing, invalid or expired token, or wrong password/code |
+| 403 | Your role or assignment does not allow this action |
+| 404 | Patient or record not found |
+| 409 | Username or MRN already exists, or patient already assigned |
+| 422 | Invalid request body (for example a password under 12 characters) |
+| 429 | Account temporarily locked after repeated failed logins |
+
+## Project layout
+
+```
+app/            FastAPI application: routers, models, security, encryption engine
+templates/      HTML pages (register, login, OTP, dashboard)
+static/         Front-end JavaScript and CSS
+scripts/        init_db.py: creates tables and the first admin account
+tests/          pytest suite
+deploy/         systemd unit and nginx config
+```
+
+## Tech stack
+
+Python, FastAPI, SQLAlchemy, PostgreSQL, PyJWT, pyotp, passlib/bcrypt, phe (Paillier), NumPy, Jinja2 and vanilla JavaScript.

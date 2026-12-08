@@ -35,6 +35,9 @@ class User(Base):
     password_hash = Column(String(255), nullable=False)
     otp_secret = Column(String(64), nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
+    failed_login_count = Column(Integer, default=0, nullable=False)
+    locked_until = Column(DateTime, nullable=True)
+    last_otp_step = Column(Integer, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     # We explicitly pin this relationship to Patient.linked_user_id to avoid ambiguity,

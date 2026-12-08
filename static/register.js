@@ -30,8 +30,8 @@
     if (!fullName || !username || !password || !confirmPassword) {
       throw new Error("All fields are required.");
     }
-    if (password.length < 8) {
-      throw new Error("Password must be at least 8 characters.");
+    if (password.length < 12) {
+      throw new Error("Password must be at least 12 characters.");
     }
     if (password !== confirmPassword) {
       throw new Error("Password and confirm password do not match.");
@@ -67,7 +67,7 @@
       const payload = {
         full_name: document.getElementById("fullName").value.trim(),
         username: document.getElementById("username").value.trim(),
-        role: document.getElementById("role").value,
+        role: "patient",
         password: document.getElementById("password").value,
       };
 

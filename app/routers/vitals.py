@@ -24,7 +24,7 @@ from app.models import User, Patient, EncryptedVital, EncryptionKey
 from app.schemas import VitalUploadRequest
 from app.security import get_current_user, require_roles
 from app.audit import log_event
-from app.services.analytics import run_encrypted_bp_analytics
+from app.services.analytics import run_encrypted_bp_analytics, build_vital_snapshot, vital_view
 from app.he_engine import he_engine
 
 
@@ -83,7 +83,7 @@ def upload_vitals_and_analyze(
             key_label="default_bp_key",
             scheme=he_engine.mode,
             public_key_json=json.dumps(he_engine.public_key_descriptor()),
-            private_key_json=json.dumps(he_engine.private_key_descriptor()),
+            private_key_json=None,
             created_by_user_id=acting_user.id,
         )
         db.add(key_row)
@@ -94,13 +94,7 @@ def upload_vitals_and_analyze(
         uploaded_by_user_id=acting_user.id,
         he_scheme=he_engine.mode,
         encrypted_payload_json=json.dumps(analytics["encrypted_payload"]),
-        analytics_snapshot_json=json.dumps(
-            {
-                "encrypted_result": analytics["encrypted_result"],
-                "decrypted_result": analytics["decrypted_result"],
-                "diastolic_series_note": payload.diastolic_series,
-            }
-        ),
+        analytics_snapshot_json=json.dumps(build_vital_snapshot(analytics, payload.diastolic_series)),
         noise_score=float(analytics["encrypted_payload"].get("noise_score", 0.0)),
         bootstrapped=bool(analytics["encrypted_payload"].get("bootstrapped", False)),
     )
@@ -166,20 +160,4 @@ def list_patient_vitals(
 
     log_event(db, action="list_encrypted_vitals", resource_type="encrypted_vitals", resource_id=str(patient_id), user=acting_user)
 
-    output = []
-    for r in rows:
-        snapshot = json.loads(r.analytics_snapshot_json) if r.analytics_snapshot_json else {}
-        output.append(
-            {
-                "id": r.id,
-                "patient_id": r.patient_id,
-                "uploaded_by_user_id": r.uploaded_by_user_id,
-                "he_scheme": r.he_scheme,
-                "noise_score": r.noise_score,
-                "bootstrapped": r.bootstrapped,
-                "encrypted_result": snapshot.get("encrypted_result"),
-                "decrypted_result": snapshot.get("decrypted_result"),
-                "created_at": r.created_at,
-            }
-        )
-    return output
+    return [vital_view(r) for r in rows]

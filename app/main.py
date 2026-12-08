@@ -16,11 +16,11 @@ from fastapi import FastAPI, Request, Depends
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import Base, engine, get_db
+from app.migrations import run_startup_migrations
 from app.models import User, Patient, EncryptedVital, AuditLog, EHRRecord, EncryptionKey
 from app.security import get_current_user, require_roles
 from app.routers import auth as auth_router
@@ -29,7 +29,7 @@ from app.routers import patients as patients_router
 from app.routers import vitals as vitals_router
 from app.routers import audit as audit_router
 from app.routers import admin as admin_router
-from app.services.analytics import run_encrypted_bp_analytics
+from app.services.analytics import run_encrypted_bp_analytics, build_vital_snapshot
 from app.he_engine import he_engine
 
 
@@ -37,26 +37,9 @@ from app.he_engine import he_engine
 Base.metadata.create_all(bind=engine)
 
 # Backward-compatible schema evolution for existing DB deployments.
-# These run on every startup and are IDEMPOTENT ("IF NOT EXISTS" / guarded UPDATE), so they are
+# These run on every startup and are IDEMPOTENT (column checks / guarded UPDATE), so they are
 # safe to re-run and will not fail on an already-migrated database.
-with engine.begin() as conn:
-    # Ownership column (added in a previous iteration).
-    conn.execute(text("ALTER TABLE patients ADD COLUMN IF NOT EXISTS created_by_user_id INTEGER"))
-    # NEW: human-readable patient name column. Nullable so the ALTER cannot fail on existing rows.
-    conn.execute(text("ALTER TABLE patients ADD COLUMN IF NOT EXISTS full_name VARCHAR(160)"))
-    # BACKFILL: for legacy patients that have no name yet but ARE linked to a login account, copy
-    # the name from that user. This gives existing records a sensible display name for free.
-    conn.execute(
-        text(
-            """
-            UPDATE patients AS p
-            SET full_name = u.full_name
-            FROM users AS u
-            WHERE p.linked_user_id = u.id
-              AND (p.full_name IS NULL OR p.full_name = '')
-            """
-        )
-    )
+run_startup_migrations(engine)
 
 app = FastAPI(title=settings.app_name)
 
@@ -83,25 +66,25 @@ app.include_router(admin_router.router)
 @app.get("/", response_class=HTMLResponse)
 def register_page(request: Request):
     """Serve registration page (root path)."""
-    return templates.TemplateResponse("register.html", {"request": request, "app_name": settings.app_name})
+    return templates.TemplateResponse(request, "register.html", {"app_name": settings.app_name})
 
 
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request):
     """Serve username/password login page."""
-    return templates.TemplateResponse("login.html", {"request": request, "app_name": settings.app_name})
+    return templates.TemplateResponse(request, "login.html", {"app_name": settings.app_name})
 
 
 @app.get("/verify-otp", response_class=HTMLResponse)
 def otp_page(request: Request):
     """Serve OTP verification page."""
-    return templates.TemplateResponse("otp.html", {"request": request, "app_name": settings.app_name})
+    return templates.TemplateResponse(request, "otp.html", {"app_name": settings.app_name})
 
 
 @app.get("/dashboard", response_class=HTMLResponse)
 def dashboard_page(request: Request):
     """Serve role-based dashboard page."""
-    return templates.TemplateResponse("dashboard.html", {"request": request, "app_name": settings.app_name})
+    return templates.TemplateResponse(request, "dashboard.html", {"app_name": settings.app_name})
 
 
 # -----------------------------------------------------------------------------
@@ -194,7 +177,7 @@ def demo_full_flow(
             key_label="default_bp_key",
             scheme=he_engine.mode,
             public_key_json=json.dumps(he_engine.public_key_descriptor()),
-            private_key_json=json.dumps(he_engine.private_key_descriptor()),
+            private_key_json=None,
             created_by_user_id=acting_user.id,
         )
         db.add(key_row)
@@ -205,13 +188,7 @@ def demo_full_flow(
         uploaded_by_user_id=acting_user.id,
         he_scheme=he_engine.mode,
         encrypted_payload_json=json.dumps(analytics["encrypted_payload"]),
-        analytics_snapshot_json=json.dumps(
-            {
-                "encrypted_result": analytics["encrypted_result"],
-                "decrypted_result": analytics["decrypted_result"],
-                "demo_generated": True,
-            }
-        ),
+        analytics_snapshot_json=json.dumps({**build_vital_snapshot(analytics, []), "demo_generated": True}),
         noise_score=float(analytics["encrypted_payload"].get("noise_score", 0.0)),
         bootstrapped=bool(analytics["encrypted_payload"].get("bootstrapped", False)),
     )

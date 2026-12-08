@@ -250,6 +250,34 @@
     <!-- ============================================================= -->
     <section class="card" data-roles="admin">
       <h2>User Management</h2>
+      <h3>Create Staff Account</h3>
+      <form id="createStaffForm" class="form-stack" novalidate>
+        <label for="staffFullName">Full Name</label>
+        <input id="staffFullName" type="text" required />
+
+        <label for="staffUsername">Username</label>
+        <input id="staffUsername" type="text" required minlength="3" />
+
+        <label for="staffRole">Role</label>
+        <select id="staffRole" required>
+          <option value="doctor">Doctor</option>
+          <option value="nurse">Nurse</option>
+        </select>
+
+        <label for="staffPassword">Temporary Password</label>
+        <input id="staffPassword" type="password" required minlength="12" placeholder="At least 12 characters" />
+
+        <button id="createStaffBtn" type="submit" class="btn btn-primary" data-loading-label="Creating...">Create Staff Account</button>
+      </form>
+      <div id="createStaffAlert" class="alert hidden"></div>
+      <div id="staffMfaPanel" class="mfa-panel hidden">
+        <p>Give these authenticator details to the new staff member.</p>
+        <div id="staffQrBox" class="qr-box"></div>
+        <label for="staffManualKey">Manual entry key</label>
+        <input id="staffManualKey" type="text" readonly />
+      </div>
+
+      <h3>All Users</h3>
       <div class="form-inline">
         <button id="loadUsersBtn" class="btn btn-secondary">Load Users</button>
       </div>
@@ -269,7 +297,8 @@
   </main>
 
   <!-- Static version bumped to v=6 so browsers/CDN pick up the assignment-workflow changes. -->
-  <script src="/static/app.js?v=6"></script>
-  <script src="/static/dashboard.js?v=6"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="/static/app.js?v=7"></script>
+  <script src="/static/dashboard.js?v=7"></script>
 </body>
 </html>

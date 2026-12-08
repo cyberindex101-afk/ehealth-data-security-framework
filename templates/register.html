@@ -18,7 +18,7 @@
   <main class="auth-layout">
     <section class="auth-card">
       <h1 class="brand-title">E-Health Registration</h1>
-      <p class="brand-subtitle">Create your secure account and set up authenticator MFA.</p>
+      <p class="brand-subtitle">Create your patient account and set up authenticator MFA. Staff accounts are created by an administrator.</p>
 
       <div id="registerAlert" class="alert hidden" role="alert" aria-live="polite"></div>
 
@@ -29,19 +29,11 @@
         <label for="username">Username</label>
         <input id="username" name="username" type="text" required minlength="3" placeholder="janedoe" />
 
-        <label for="role">Role</label>
-        <select id="role" name="role" required>
-          <option value="patient">Patient</option>
-          <option value="doctor">Doctor</option>
-          <option value="nurse">Nurse</option>
-          <option value="admin">Admin</option>
-        </select>
-
         <label for="password">Password</label>
-        <input id="password" name="password" type="password" required minlength="8" placeholder="At least 8 characters" />
+        <input id="password" name="password" type="password" required minlength="12" placeholder="At least 12 characters" />
 
         <label for="confirmPassword">Confirm Password</label>
-        <input id="confirmPassword" name="confirmPassword" type="password" required minlength="8" placeholder="Repeat your password" />
+        <input id="confirmPassword" name="confirmPassword" type="password" required minlength="12" placeholder="Repeat your password" />
 
         <button id="registerBtn" type="submit" class="btn btn-primary" data-loading-label="Registering...">Register</button>
       </form>

@@ -10,6 +10,7 @@ This module implements:
 
 from datetime import datetime, timedelta, timezone
 from typing import Optional
+import hmac
 import jwt
 import pyotp
 from passlib.context import CryptContext
@@ -66,7 +67,7 @@ def decode_token(token: str) -> dict:
     try:
         return jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
     except jwt.PyJWTError as exc:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=f"Invalid token: {exc}") from exc
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from exc
 
 
 def generate_otp_secret() -> str:
@@ -74,14 +75,41 @@ def generate_otp_secret() -> str:
     return pyotp.random_base32()
 
 
-def verify_otp_code(secret: str, code: str) -> bool:
+def verify_otp_code(secret: str, code: str, last_used_step: Optional[int] = None) -> Optional[int]:
     """
     Verify a TOTP code.
 
     valid_window=1 allows minor clock drift (+/- one 30-second step).
     """
     totp = pyotp.TOTP(secret)
-    return totp.verify(code, valid_window=1)
+    now = datetime.now(timezone.utc)
+    current_step = totp.timecode(now)
+    for offset in (-1, 0, 1):
+        step = current_step + offset
+        if last_used_step is not None and step <= last_used_step:
+            continue
+        if hmac.compare_digest(totp.generate_otp(step), str(code).strip()):
+            return step
+    return None
+
+
+def is_locked(user: User) -> bool:
+    return user.locked_until is not None and user.locked_until > datetime.utcnow()
+
+
+def record_auth_failure(db: Session, user: User) -> None:
+    user.failed_login_count = (user.failed_login_count or 0) + 1
+    if user.failed_login_count >= settings.login_max_failures:
+        user.locked_until = datetime.utcnow() + timedelta(minutes=settings.login_lockout_minutes)
+        user.failed_login_count = 0
+    db.commit()
+
+
+def clear_auth_failures(db: Session, user: User) -> None:
+    if user.failed_login_count or user.locked_until:
+        user.failed_login_count = 0
+        user.locked_until = None
+        db.commit()
 
 
 def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:

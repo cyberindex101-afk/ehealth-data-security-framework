@@ -5,15 +5,44 @@ Having explicit schemas makes the API self-documenting and avoids accidental lea
 of sensitive fields such as password hashes.
 """
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import Optional, List, Dict, Any
 
 
+PASSWORD_MIN_LENGTH = 12
+PASSWORD_MAX_BYTES = 72
+
+
+def _check_password(value: str) -> str:
+    if len(value) < PASSWORD_MIN_LENGTH:
+        raise ValueError(f"Password must be at least {PASSWORD_MIN_LENGTH} characters")
+    if len(value.encode("utf-8")) > PASSWORD_MAX_BYTES:
+        raise ValueError(f"Password must be at most {PASSWORD_MAX_BYTES} bytes")
+    return value
+
+
 class RegisterRequest(BaseModel):
-    username: str
-    full_name: str
+    username: str = Field(min_length=3, max_length=80, pattern=r"^[A-Za-z0-9_.-]+$")
+    full_name: str = Field(min_length=1, max_length=160)
+    role: str = "patient"
+    password: str
+
+    @field_validator("password")
+    @classmethod
+    def password_policy(cls, value: str) -> str:
+        return _check_password(value)
+
+
+class StaffCreateRequest(BaseModel):
+    username: str = Field(min_length=3, max_length=80, pattern=r"^[A-Za-z0-9_.-]+$")
+    full_name: str = Field(min_length=1, max_length=160)
     role: str
     password: str
+
+    @field_validator("password")
+    @classmethod
+    def password_policy(cls, value: str) -> str:
+        return _check_password(value)
 
 
 class LoginRequest(BaseModel):

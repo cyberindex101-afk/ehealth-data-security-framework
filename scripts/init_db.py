@@ -12,7 +12,10 @@ Usage:
 """
 
 import os
+import secrets
 import sys
+
+MIN_ADMIN_PASSWORD_LENGTH = 12
 
 # Ensure the project root is on sys.path so this script works when called directly
 # from any working directory.
@@ -20,11 +23,21 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-from sqlalchemy import text
-
 from app.database import Base, engine, SessionLocal
+from app.migrations import run_startup_migrations
 from app.models import User
 from app.security import hash_password, generate_otp_secret
+
+
+def resolve_admin_password() -> tuple[str, bool]:
+    supplied = os.getenv("EHEALTH_ADMIN_PASSWORD")
+    if supplied:
+        if len(supplied) < MIN_ADMIN_PASSWORD_LENGTH:
+            sys.exit(
+                f"EHEALTH_ADMIN_PASSWORD must be at least {MIN_ADMIN_PASSWORD_LENGTH} characters."
+            )
+        return supplied, False
+    return secrets.token_urlsafe(18), True
 
 
 def main() -> None:
@@ -35,40 +48,30 @@ def main() -> None:
 
     # For an EXISTING database that predates these columns, apply the same idempotent migrations the
     # app runs at startup, so a manual `python scripts/init_db.py` also brings the schema up to date.
-    with engine.begin() as conn:
-        conn.execute(text("ALTER TABLE patients ADD COLUMN IF NOT EXISTS created_by_user_id INTEGER"))
-        conn.execute(text("ALTER TABLE patients ADD COLUMN IF NOT EXISTS full_name VARCHAR(160)"))
-        # Backfill legacy patient names from the linked login account where possible.
-        conn.execute(
-            text(
-                """
-                UPDATE patients AS p
-                SET full_name = u.full_name
-                FROM users AS u
-                WHERE p.linked_user_id = u.id
-                  AND (p.full_name IS NULL OR p.full_name = '')
-                """
-            )
-        )
+    run_startup_migrations(engine)
 
     db = SessionLocal()
     try:
         admin = db.query(User).filter(User.username == "admin").first()
         if not admin:
+            password, generated = resolve_admin_password()
             admin = User(
                 username="admin",
                 full_name="Default Administrator",
                 role="admin",
-                password_hash=hash_password("Admin123!"),
+                password_hash=hash_password(password),
                 otp_secret=generate_otp_secret(),
                 is_active=True,
             )
             db.add(admin)
             db.commit()
             db.refresh(admin)
-            print("Created default admin user:")
+            print("Created admin user:")
             print("  username: admin")
-            print("  password: Admin123!")
+            if generated:
+                print("  password (generated, shown ONCE - save it now):", password)
+            else:
+                print("  password: taken from EHEALTH_ADMIN_PASSWORD (not printed)")
             print("  OTP secret (load into authenticator):", admin.otp_secret)
         else:
             print("Admin user already exists; no changes made.")
